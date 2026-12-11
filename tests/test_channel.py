@@ -161,5 +161,4 @@ class TestRainwaveChannel(RainwaveTestCase):
                 self.assertTrue(synced.wait(timeout=2), "No sync response received")
             finally:
                 self.chan.stop_sync()
-                worker.join(timeout=2)
             self.assertFalse(worker.is_alive())

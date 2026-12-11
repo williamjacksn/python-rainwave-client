@@ -39,7 +39,14 @@ class RainwaveClient:
     def __repr__(self) -> str:
         return f"RainwaveClient(user_id={self.user_id!r}, key={self.key!r})"
 
-    def call(self, path: str, args: dict | None = None, method: str = "POST") -> dict:
+    def call(
+        self,
+        path: str,
+        args: dict | None = None,
+        method: str = "POST",
+        *,
+        timeout: float | None = None,
+    ) -> dict:
         # noinspection PyUnresolvedReferences
         """Make a direct call to the API if you know the necessary path and
         arguments.
@@ -51,6 +58,8 @@ class RainwaveClient:
         :param method: (optional) the HTTP method to use for the API call,
             default `POST`
         :type method: str
+        :param timeout: Socket timeout in seconds. By default urllib uses the
+            process-wide socket timeout.
         :return: The raw data returned from the API call.
         :rtype: dict
 
@@ -77,7 +86,10 @@ class RainwaveClient:
         req = Request(url=url, data=data, headers=headers, method=method)  # noqa: S310
         try:
             log.debug(f"Calling {url}")
-            response = urlopen(req)  # noqa: S310
+            if timeout is None:
+                response = urlopen(req)  # noqa: S310
+            else:
+                response = urlopen(req, timeout=timeout)  # noqa: S310
         except HTTPError as e:
             response = e
         with response:

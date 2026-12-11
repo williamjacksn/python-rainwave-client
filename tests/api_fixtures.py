@@ -23,7 +23,7 @@ class FixtureAPI:
         route = (method, self.base_url + endpoint, tuple(sorted(fields.items())))
         self.responses[route] = response
 
-    def urlopen(self, request: Request) -> BytesIO:
+    def urlopen(self, request: Request, *, timeout: float | None = None) -> BytesIO:
         data = request.data if request.data is not None else b""
         if not isinstance(data, bytes):
             raise TypeError("Expected a URL-encoded request body in bytes")

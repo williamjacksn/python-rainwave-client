@@ -2,6 +2,7 @@ import datetime as dt
 import logging
 import threading
 import typing
+from urllib.error import URLError
 
 from .album import RainwaveAlbum
 from .artist import RainwaveArtist
@@ -21,6 +22,8 @@ post_sync = Signal()
 
 log = logging.getLogger(__name__)
 
+_SYNC_TIMEOUT = 90.0
+
 
 class RainwaveChannel(dict):
     """A :class:`RainwaveChannel` object represents one channel on the Rainwave
@@ -38,8 +41,9 @@ class RainwaveChannel(dict):
             super().__init__(raw_info)
         except ValueError:
             raise RainwaveException(f"Cannot create channel from raw_info {raw_info!r}")
-        self._do_sync = False
-        self._sync_thread = None
+        self._sync_lock = threading.Lock()
+        self._sync_stop = threading.Event()
+        self._sync_thread: threading.Thread | None = None
 
         self._albums: list[RainwaveAlbum] | None = None
         self._artists: list[RainwaveArtist] | None = None
@@ -72,14 +76,24 @@ class RainwaveChannel(dict):
             self._raw_user_requests = d["requests"]
         post_sync.send(self)
 
-    def _do_sync_thread(self) -> None:
-        self._do_sync = True
-        while self._do_sync:
+    def _do_sync_thread(self, stop: threading.Event) -> None:
+        while not stop.is_set():
             pre_sync.send(self)
+            if stop.is_set():
+                return
             args = {"sid": self.id}
             if not self._sched_current:
                 args["resync"] = "true"
-            d = self.client.call("sync", args)
+            try:
+                d = self.client.call("sync", args, timeout=_SYNC_TIMEOUT)
+            except TimeoutError:
+                continue
+            except URLError as exc:
+                if isinstance(exc.reason, TimeoutError):
+                    continue
+                raise
+            if stop.is_set():
+                return
             missing_data = False
             for key in ["sched_current", "sched_next", "sched_history"]:
                 if key not in d:
@@ -87,15 +101,14 @@ class RainwaveChannel(dict):
                     log.error(f"Missing {key} data in API response")
             if missing_data:
                 continue
-            if self._do_sync:
-                with self._sched_lock:
-                    self._sched_current = d["sched_current"]
-                    self._sched_next = d["sched_next"]
-                    self._sched_history = d["sched_history"]
-                with self._requests_lock:
-                    self._raw_requests = d["request_line"]
-                    self._raw_user_requests = d["requests"]
-                post_sync.send(self, channel=self)
+            with self._sched_lock:
+                self._sched_current = d["sched_current"]
+                self._sched_next = d["sched_next"]
+                self._sched_history = d["sched_history"]
+            with self._requests_lock:
+                self._raw_requests = d["request_line"]
+                self._raw_user_requests = d["requests"]
+            post_sync.send(self, channel=self)
 
     def _get_listener_raw_info(self, listener_id: int) -> dict:
         args = {"id": listener_id, "sid": self.id}
@@ -382,18 +395,43 @@ class RainwaveChannel(dict):
         return sched_next
 
     def start_sync(self) -> None:
-        """Begin syncing the timeline for the channel."""
+        """Start syncing, waiting for any previous worker to exit first.
 
-        self.stop_sync()
-        self._sync_thread = threading.Thread(target=self._do_sync_thread)
-        self._sync_thread.daemon = True
-        self._sync_thread.start()
+        A call from this channel's own sync callback is a no-op.
+        """
+        while True:
+            with self._sync_lock:
+                worker = self._sync_thread
+                if worker is None or not worker.is_alive():
+                    stop = threading.Event()
+                    worker = threading.Thread(
+                        target=self._do_sync_thread, args=(stop,), daemon=True
+                    )
+                    worker.start()
+                    self._sync_thread = worker
+                    self._sync_stop = stop
+                    return
+                if worker is threading.current_thread():
+                    return
+                self._sync_stop.set()
+            worker.join()
 
     def stop_sync(self) -> None:
-        """Stop syncing the timeline for the channel."""
+        """Stop syncing and wait for the worker's current request or callback.
 
-        self._do_sync = False
-        self._sync_thread = None
+        Sync requests use a 90-second socket timeout. A callback on the worker
+        itself can request a stop and return normally.
+        """
+        with self._sync_lock:
+            worker = self._sync_thread
+            if worker is None:
+                return
+            self._sync_stop.set()
+        if worker is not threading.current_thread():
+            worker.join()
+            with self._sync_lock:
+                if self._sync_thread is worker:
+                    self._sync_thread = None
 
     @property
     def mp3_stream(self) -> str:
