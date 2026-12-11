@@ -98,7 +98,7 @@ class RainwaveSong(dict):
         value = bool(value)
         if value == self.fave:
             return
-        d = self.album.channel.fave_song(self.id, str(value).lower())
+        d = self.album.channel.fave_song(self.id, value)
         if d["fave_song_result"]["success"]:
             self["fave"] = value
         else:
@@ -252,7 +252,7 @@ class RainwaveCandidate(RainwaveSong):
         return self["elec_request_user_id"] > 0
 
     @property
-    def requested_by(self) -> "RainwaveListener":
+    def requested_by(self) -> "RainwaveListener | None":
         """The :class:`RainwaveListener` who requested the candidate, if the
         candidate is a request. ``None`` otherwise."""
         if self.is_request:

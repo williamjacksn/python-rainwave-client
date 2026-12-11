@@ -162,7 +162,10 @@ class TestRainwaveSong(RainwaveTestCase):
 class TestRainwaveCandidate(RainwaveTestCase):
     def setUp(self) -> None:
         super().setUp()
-        self.cand = self.rw.channels[4].schedule_next[0].candidates[0]
+        event = self.rw.channels[4].schedule_next[0]
+        if not isinstance(event, rainwaveclient.RainwaveElection):
+            self.fail("Expected an election in the candidate fixture")
+        self.cand = event.candidates[0]
 
     def test_repr(self) -> None:
         self.assertTrue(repr(self.cand).startswith("<RainwaveCandidate "))
@@ -174,11 +177,13 @@ class TestRainwaveCandidate(RainwaveTestCase):
         self.assertIsInstance(self.cand.is_request, bool)
 
     def test_requested_by(self) -> None:
+        requester = self.cand.requested_by
         if self.cand.is_request:
-            name = self.cand.requested_by.name
-            self.assertIsInstance(name, str)
+            if requester is None:
+                self.fail("Requested candidate has no requester")
+            self.assertIsInstance(requester.name, str)
         else:
-            self.assertTrue(self.cand.requested_by is None)
+            self.assertIsNone(requester)
 
     def test_vote(self) -> None:
         self.api.register(

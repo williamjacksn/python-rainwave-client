@@ -92,7 +92,7 @@ class RainwaveAlbum(dict):
         value = bool(value)
         if value == self.fave:
             return
-        d = self.channel.fave_album(self.id, str(value).lower())
+        d = self.channel.fave_album(self.id, value)
         if d["fave_album_result"]["success"]:
             self["fave"] = value
         else:

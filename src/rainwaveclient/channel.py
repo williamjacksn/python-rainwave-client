@@ -13,7 +13,7 @@ from .schedule import RainwaveElection, RainwaveOneTimePlay
 from .song import RainwaveSong
 
 if typing.TYPE_CHECKING:
-    from . import RainwaveClient, RainwaveSchedule
+    from . import RainwaveClient
 
 
 pre_sync = Signal()
@@ -41,10 +41,8 @@ class RainwaveChannel(dict):
         self._do_sync = False
         self._sync_thread = None
 
-        self._raw_albums = None
-        self._albums = None
-        self._raw_artists = None
-        self._artists = None
+        self._albums: list[RainwaveAlbum] | None = None
+        self._artists: list[RainwaveArtist] | None = None
 
         self._sched_current = {}
         self._sched_next = []
@@ -107,11 +105,15 @@ class RainwaveChannel(dict):
         err = f"There is no listener with id: {listener_id}"
         raise IndexError(err)
 
-    def _new_schedule(self, raw_schedule: dict) -> "RainwaveSchedule":
-        if raw_schedule["type"] == "Election":
+    def _new_schedule(
+        self, raw_schedule: dict
+    ) -> RainwaveElection | RainwaveOneTimePlay:
+        event_type = raw_schedule.get("type")
+        if event_type == "Election":
             return RainwaveElection(self, raw_schedule)
-        if raw_schedule["type"] == "OneUp":
+        if event_type == "OneUp":
             return RainwaveOneTimePlay(self, raw_schedule)
+        raise RainwaveException(f"Unknown schedule type {event_type!r}")
 
     def _stale(self) -> bool:
         """Return True if timeline information (:attr:`schedule_current`,
@@ -130,15 +132,12 @@ class RainwaveChannel(dict):
         """A list of :class:`RainwaveAlbum` objects in the playlist of the
         channel."""
 
-        if self._raw_albums is None:
-            d = self.client.call("all_albums", {"sid": self.id})
-            if "all_albums" in d:
-                self._raw_albums = d["all_albums"]
         if self._albums is None:
-            self._albums = []
-            for raw_album in self._raw_albums:
-                new_album = RainwaveAlbum(self, raw_album)
-                self._albums.append(new_album)
+            response = self.client.call("all_albums", {"sid": self.id})
+            raw_albums = response.get("all_albums")
+            if not isinstance(raw_albums, list):
+                raise RainwaveException("Expected a list of albums from all_albums")
+            self._albums = [RainwaveAlbum(self, album) for album in raw_albums]
         return self._albums
 
     @property
@@ -146,15 +145,12 @@ class RainwaveChannel(dict):
         """A list of :class:`RainwaveArtist` objects in the playlist of the
         channel."""
 
-        if self._raw_artists is None:
-            d = self.client.call("all_artists", {"sid": self.id})
-            if "all_artists" in d:
-                self._raw_artists = d["all_artists"]
         if self._artists is None:
-            self._artists = []
-            for raw_artist in self._raw_artists:
-                new_artist = RainwaveArtist(self, raw_artist)
-                self._artists.append(new_artist)
+            response = self.client.call("all_artists", {"sid": self.id})
+            raw_artists = response.get("all_artists")
+            if not isinstance(raw_artists, list):
+                raise RainwaveException("Expected a list of artists from all_artists")
+            self._artists = [RainwaveArtist(self, artist) for artist in raw_artists]
         return self._artists
 
     def clear_rating(self, song_id: int) -> dict:
@@ -182,11 +178,11 @@ class RainwaveChannel(dict):
         return self["description"]
 
     def fave_album(self, album_id: int, fave: bool) -> dict:
-        args = {"album_id": album_id, "fave": fave, "sid": self.id}
+        args = {"album_id": album_id, "fave": str(fave).lower(), "sid": self.id}
         return self.client.call("fave_album", args)
 
     def fave_song(self, song_id: int, fave: bool) -> dict:
-        args = {"song_id": song_id, "fave": fave}
+        args = {"song_id": song_id, "fave": str(fave).lower()}
         return self.client.call("fave_song", args)
 
     def get_album_by_id(self, album_id: int) -> "RainwaveAlbum":
@@ -312,7 +308,7 @@ class RainwaveChannel(dict):
         args = {"sid": self.id, "song_id": song_id, "rating": rating}
         return self.client.call("rate", args)
 
-    def reorder_requests(self, order: list[int]) -> dict:
+    def reorder_requests(self, order: list[int] | str) -> dict:
         args = {"sid": self.id, "order": order}
         d = self.client.call("order_requests", args)
         if d["order_requests_result"]["success"]:
@@ -353,7 +349,7 @@ class RainwaveChannel(dict):
         return rqs
 
     @property
-    def schedule_current(self) -> "RainwaveSchedule":
+    def schedule_current(self) -> RainwaveElection | RainwaveOneTimePlay:
         """The current :class:`RainwaveSchedule` for the channel."""
         if self._stale():
             self._do_async_get()
@@ -362,7 +358,7 @@ class RainwaveChannel(dict):
         return sched_current
 
     @property
-    def schedule_history(self) -> list["RainwaveSchedule"]:
+    def schedule_history(self) -> list[RainwaveElection | RainwaveOneTimePlay]:
         """A list of the past :class:`RainwaveSchedule` objects for the channel. The
         events are sorted reverse-chronologically: the first event in the list was the
         most recent event."""
@@ -374,7 +370,7 @@ class RainwaveChannel(dict):
         return sched_history
 
     @property
-    def schedule_next(self) -> list["RainwaveSchedule"]:
+    def schedule_next(self) -> list[RainwaveElection | RainwaveOneTimePlay]:
         """A list of the next :class:`RainwaveSchedule` objects for the channel. The
         events are sorted chronologically: the first event in the list will happen
         soonest."""

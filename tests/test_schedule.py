@@ -18,8 +18,11 @@ class TestRainwaveSchedule(RainwaveTestCase):
 
     def test_start_actual_current(self) -> None:
         event = self.rw.channels[4].schedule_current
-        self.assertIsInstance(event.start_actual, dt.datetime)
-        self.assertGreater(dt.datetime.now(dt.timezone.utc), event.start_actual)
+        start_actual = event.start_actual
+        if start_actual is None:
+            self.fail("Current event has no actual start time")
+        self.assertIsInstance(start_actual, dt.datetime)
+        self.assertGreater(dt.datetime.now(dt.timezone.utc), start_actual)
 
     def test_start_actual_history(self) -> None:
         event = self.rw.channels[4].schedule_history[0]

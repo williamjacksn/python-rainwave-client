@@ -8,7 +8,7 @@ class RainwaveListener(dict):
     """A :class:`RainwaveListener` object represents a radio listener."""
 
     #: The :class:`RainwaveChannel` the listener belongs to.
-    channel: "RainwaveChannel" = None
+    channel: "RainwaveChannel"
 
     def __init__(self, channel: "RainwaveChannel", raw_info: dict) -> None:
         self.channel = channel

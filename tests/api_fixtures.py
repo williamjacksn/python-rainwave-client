@@ -24,7 +24,10 @@ class FixtureAPI:
         self.responses[route] = response
 
     def urlopen(self, request: Request) -> BytesIO:
-        fields = parse_qsl((request.data or b"").decode(), keep_blank_values=True)
+        data = request.data if request.data is not None else b""
+        if not isinstance(data, bytes):
+            raise TypeError("Expected a URL-encoded request body in bytes")
+        fields = parse_qsl(data.decode(), keep_blank_values=True)
         route = (request.get_method(), request.full_url, tuple(sorted(fields)))
         if route not in self.responses:
             params = [(k, v) for k, v in fields if k not in {"user_id", "key"}]

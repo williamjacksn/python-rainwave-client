@@ -63,11 +63,12 @@ class RainwaveSchedule(dict):
         return dt.datetime.fromtimestamp(self["start"], dt.timezone.utc)
 
     @property
-    def start_actual(self) -> dt.datetime:
+    def start_actual(self) -> dt.datetime | None:
         """A `datetime.datetime` object representing the actual start time of the event.
         If the event has not started yet, this will be `None`."""
         if self["start_actual"] is not None:
             return dt.datetime.fromtimestamp(self["start_actual"], dt.timezone.utc)
+        return None
 
     @property
     def type(self) -> str:

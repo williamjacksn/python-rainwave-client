@@ -27,6 +27,18 @@ class TestRainwaveChannel(RainwaveTestCase):
     def test_artists(self) -> None:
         self.assertTrue(len(self.chan.artists) > 1)
 
+    def test_catalog_retries_after_missing_list(self) -> None:
+        for collection in ("albums", "artists"):
+            with self.subTest(collection=collection):
+                endpoint = f"all_{collection}"
+                self.api.register(endpoint, {}, sid=5)
+                with self.assertRaisesRegex(rainwaveclient.RainwaveException, endpoint):
+                    getattr(self.chan, collection)
+
+                self.api.register(endpoint, {endpoint: [{"id": 7}]}, sid=5)
+                items = getattr(self.chan, collection)
+                self.assertEqual([item.id for item in items], [7])
+
     def test_client(self) -> None:
         self.assertEqual(self.chan.client, self.rw)
 
@@ -119,6 +131,13 @@ class TestRainwaveChannel(RainwaveTestCase):
         title = self.chan.schedule_current.songs[0].title
         self.assertIsInstance(title, str)
 
+    def test_unknown_schedule_type(self) -> None:
+        timeline = self.rw.call("info", {"sid": 5}, method="GET")
+        timeline["sched_current"]["type"] = "UnknownEvent"
+        self.api.register("info", timeline, method="GET", sid=5)
+        with self.assertRaisesRegex(rainwaveclient.RainwaveException, "UnknownEvent"):
+            _ = self.chan.schedule_current
+
     def test_schedule_history(self) -> None:
         title = self.chan.schedule_history[0].songs[0].title
         self.assertIsInstance(title, str)
@@ -136,6 +155,8 @@ class TestRainwaveChannel(RainwaveTestCase):
         with patch.object(post_sync, "send", side_effect=lambda *a, **kw: synced.set()):
             self.chan.start_sync()
             worker = self.chan._sync_thread
+            if worker is None:
+                self.fail("start_sync() did not create a worker")
             try:
                 self.assertTrue(synced.wait(timeout=2), "No sync response received")
             finally:
