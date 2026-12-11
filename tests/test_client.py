@@ -49,6 +49,15 @@ class TestRainwaveClient(RainwaveTestCase):
     def test_channel_count(self) -> None:
         self.assertEqual(len(self.rw.channels), 6)
 
+    def test_rainwave_exception_caught_by_except_exception(self) -> None:
+        self.api.register("stations", {"stations": None})
+        try:
+            _ = self.rw.channels
+        except Exception as exc:  # noqa: BLE001 - exercise the caller's generic handler
+            self.assertIsInstance(exc, RainwaveException)
+        else:
+            self.fail("Expected RainwaveException for an invalid stations response")
+
     def test_channels_retry_after_invalid_station(self) -> None:
         self.api.register("stations", {"stations": [{"id": 1}, "invalid"]})
         with self.assertRaises(RainwaveException):

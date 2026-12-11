@@ -1,2 +1,2 @@
-class RainwaveException(BaseException):
+class RainwaveException(Exception):
     pass
