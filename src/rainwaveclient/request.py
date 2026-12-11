@@ -55,7 +55,7 @@ class RainwaveUserRequest(RainwaveSong):
         self.album.channel.delete_request(self.id)
 
 
-class RainwaveUserRequestQueue(list):
+class RainwaveUserRequestQueue(list[RainwaveUserRequest]):
     """A :class:`RainwaveUserRequestQueue` is a list-like object that supports
     explicit reordering."""
 
@@ -65,7 +65,7 @@ class RainwaveUserRequestQueue(list):
 
     def clear(self) -> None:
         """Clear all requests from the queue."""
-        self._channel.clear_requests()
+        self._channel.clear_requests(_queue=self)
 
     def reorder(self, order: list[int]) -> None:
         """Change the order of the requests in the queue.
@@ -99,5 +99,5 @@ class RainwaveUserRequestQueue(list):
             raise RainwaveException("Incorrect indices.")
         if len(order) != len(set(order)):
             raise RainwaveException("Wrong number of indices.")
-        song_ids = ",".join([str(self[i].id) for i in order])
-        self._channel.reorder_requests(song_ids)
+        song_ids = ",".join(str(self[i].id) for i in order)
+        self._channel.reorder_requests(song_ids, _queue=self)

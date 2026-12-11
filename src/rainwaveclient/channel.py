@@ -326,15 +326,11 @@ class RainwaveChannel(dict):
         args = {"sid": self.id, "song_id": song_id, "rating": rating}
         return self.client.call("rate", args)
 
-    def reorder_requests(self, order: list[int] | str) -> dict:
+    def reorder_requests(
+        self, order: list[int] | str, *, _queue: RainwaveUserRequestQueue | None = None
+    ) -> dict:
         args = {"sid": self.id, "order": order}
-        d = self.client.call("order_requests", args)
-        if d["order_requests_result"]["success"]:
-            with self._requests_lock:
-                self._raw_user_requests = d["requests"]
-            return d
-        else:
-            raise RainwaveException(d["order_requests_result"]["text"])
+        return self._change_user_requests("order_requests", args, _queue)
 
     def request_song(self, song_id: int) -> dict:
         args = {"song_id": song_id, "sid": self.id}
@@ -346,8 +342,33 @@ class RainwaveChannel(dict):
         else:
             raise RainwaveException(d["request_result"]["text"])
 
-    def clear_requests(self) -> dict:
-        return self.client.call("clear_requests", {"sid": self.id})
+    def clear_requests(self, *, _queue: RainwaveUserRequestQueue | None = None) -> dict:
+        return self._change_user_requests("clear_requests", {"sid": self.id}, _queue)
+
+    def _change_user_requests(
+        self, endpoint: str, args: dict, queue: RainwaveUserRequestQueue | None
+    ) -> dict:
+        response = self.client.call(endpoint, args)
+        if "error" in response:
+            raise RainwaveException(response["error"]["text"])
+        result_key = f"{endpoint}_result"
+        if endpoint == "order_requests" or result_key in response:
+            result = response[result_key]
+            if not result["success"]:
+                raise RainwaveException(result["text"])
+        raw_requests = response.get("requests")
+        if not isinstance(raw_requests, list):
+            raise RainwaveException(f"Expected a list of requests from {endpoint}")
+
+        updated = []
+        if queue is not None:
+            albums = {request.album.id: request.album for request in queue}
+            updated = self._user_request_objects(raw_requests, albums)
+        with self._requests_lock:
+            if queue is not None:
+                queue[:] = updated
+            self._raw_user_requests = raw_requests
+        return response
 
     @property
     def requests(self) -> list["RainwaveRequest"]:
@@ -457,12 +478,20 @@ class RainwaveChannel(dict):
             self._do_async_get()
         rqs = RainwaveUserRequestQueue(self)
         with self._requests_lock:
-            for raw_request in self._raw_user_requests:
-                album_id = raw_request["albums"][0]["id"]
-                alb = self.get_album_by_id(album_id)
-                rq = RainwaveUserRequest(alb, raw_request)
-                rqs.append(rq)
+            raw_requests = self._raw_user_requests
+        rqs.extend(self._user_request_objects(raw_requests, {}))
         return rqs
+
+    def _user_request_objects(
+        self, raw_requests: list[dict], albums: dict[int, RainwaveAlbum]
+    ) -> list[RainwaveUserRequest]:
+        requests = []
+        for raw_request in raw_requests:
+            album_id = raw_request["albums"][0]["id"]
+            if album_id not in albums:
+                albums[album_id] = self.get_album_by_id(album_id)
+            requests.append(RainwaveUserRequest(albums[album_id], raw_request))
+        return requests
 
     def vote(self, entry_id: int) -> dict:
         args = {"entry_id": entry_id, "sid": self.id}
