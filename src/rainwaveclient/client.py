@@ -30,8 +30,7 @@ class RainwaveClient:
     def __init__(self, user_id: int | None = None, key: str | None = None) -> None:
         self._user_id = int(user_id) if user_id is not None else None
         self._key = key
-        self._raw_channels = None
-        self._channels = None
+        self._channels: list[RainwaveChannel] | None = None
         self.user_agent = uuid.uuid4().hex
 
     def __repr__(self) -> str:
@@ -103,18 +102,11 @@ class RainwaveClient:
         """A list of :class:`RainwaveChannel` objects associated with this
         :class:`RainwaveClient` object."""
 
-        if self._raw_channels is None:
-            d = self.call("stations")
-            if "stations" in d:
-                self._raw_channels = d["stations"]
-            else:
-                raise RainwaveException
-
         if self._channels is None:
-            self._channels = []
-            for raw_channel in self._raw_channels:
-                new_channel = RainwaveChannel(self, raw_channel)
-                self._channels.append(new_channel)
+            stations = self.call("stations").get("stations")
+            if not isinstance(stations, list):
+                raise RainwaveException("Expected a list of stations")
+            self._channels = [RainwaveChannel(self, station) for station in stations]
 
         return self._channels
 

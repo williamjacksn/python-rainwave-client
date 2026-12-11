@@ -25,5 +25,12 @@ class TestRainwaveArtist(RainwaveTestCase):
         self.assertIsInstance(self.a.songs, list)
         self.assertTrue(len(self.a.songs) > 0)
 
+    def test_songs_retry_after_timeout(self) -> None:
+        self.urlopen.side_effect = TimeoutError()
+        with self.assertRaises(TimeoutError):
+            _ = self.a.songs
+        self.urlopen.side_effect = self.api.urlopen
+        self.assertEqual([song.id for song in self.a.songs], [8151])
+
     def test_str(self) -> None:
         self.assertEqual(str(self.a), "Stephane Bellanger")

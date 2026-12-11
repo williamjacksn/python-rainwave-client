@@ -19,9 +19,6 @@ class RainwaveRequest(RainwaveSong):
         request["requester"] = requester
         return request
 
-    def __repr__(self) -> str:
-        return f"<RainwaveRequest [{self}]>"
-
     @property
     def requester(self) -> "RainwaveListener":
         """The :class:`RainwaveListener` who made the request."""
@@ -32,9 +29,6 @@ class RainwaveUserRequest(RainwaveSong):
     """A :class:`RainwaveUserRequest` object is a subclass of
     :class:`RainwaveSong` representing a song in the authenticating listener's
     requests queue."""
-
-    def __repr__(self) -> str:
-        return f"<RainwaveUserRequest [{self}]>"
 
     @property
     def blocked(self) -> bool:

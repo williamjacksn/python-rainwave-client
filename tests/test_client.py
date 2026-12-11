@@ -3,7 +3,7 @@ from io import BytesIO
 from urllib.error import HTTPError
 from urllib.parse import parse_qsl
 
-from src.rainwaveclient import RainwaveClient
+from src.rainwaveclient import RainwaveClient, RainwaveException
 from tests.support import RainwaveTestCase
 
 
@@ -48,6 +48,13 @@ class TestRainwaveClient(RainwaveTestCase):
 
     def test_channel_count(self) -> None:
         self.assertEqual(len(self.rw.channels), 6)
+
+    def test_channels_retry_after_invalid_station(self) -> None:
+        self.api.register("stations", {"stations": [{"id": 1}, "invalid"]})
+        with self.assertRaises(RainwaveException):
+            _ = self.rw.channels
+        self.api.register("stations", {"stations": [{"id": 1}, {"id": 2}]})
+        self.assertEqual([channel.id for channel in self.rw.channels], [1, 2])
 
     def test_call_with_optional_credentials(self) -> None:
         for client, expected in (

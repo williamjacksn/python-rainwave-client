@@ -18,6 +18,13 @@ class TestRainwaveAlbum(RainwaveTestCase):
     def test_categories(self) -> None:
         self.assertTrue(len(self.alb.categories) > 0)
 
+    def test_categories_retry_after_album_lookup_fails(self) -> None:
+        self.urlopen.side_effect = TimeoutError()
+        with self.assertRaises(TimeoutError):
+            _ = self.alb.categories
+        self.urlopen.side_effect = self.api.urlopen
+        self.assertEqual([category.name for category in self.alb.categories], ["Game"])
+
     def test_channel(self) -> None:
         self.assertEqual(self.alb.channel.id, 5)
 
@@ -100,7 +107,33 @@ class TestRainwaveAlbum(RainwaveTestCase):
         self.assertTrue(self.alb.request_rank > 0)
 
     def test_songs(self) -> None:
-        self.assertTrue(len(self.alb.songs) > 0)
+        self.urlopen.reset_mock()
+        songs = self.alb.songs
+        self.assertEqual([song.title for song in songs], ["Sipping Juice"])
+        self.assertIs(songs[0].album, self.alb)
+        self.assertIs(self.alb.songs, songs)
+        urls = [call.args[0].full_url for call in self.urlopen.call_args_list]
+        self.assertEqual(urls, [self.rw.base_url + "album", self.rw.base_url + "song"])
+
+    def test_songs_retry_after_second_lookup_fails(self) -> None:
+        self.alb["songs"] = [{"id": 68}, {"id": 69}]
+        self.api.register("song", {"song": {"id": 69, "albums": []}}, sid=5, id=69)
+        with self.assertRaises(IndexError):
+            _ = self.alb.songs
+
+        self.api.register(
+            "song", {"song": {"id": 69, "albums": [{"id": 12}]}}, sid=5, id=69
+        )
+        self.assertEqual([song.id for song in self.alb.songs], [68, 69])
+        self.assertTrue(all(song.album is self.alb for song in self.alb.songs))
+
+    def test_empty_song_list_is_cached(self) -> None:
+        self.api.register("album", {"album": {"id": 12, "songs": []}}, sid=5, id=12)
+        self.urlopen.reset_mock()
+        songs = self.alb.songs
+        self.assertEqual(songs, [])
+        self.assertIs(self.alb.songs, songs)
+        self.urlopen.assert_called_once()
 
     def test_str(self) -> None:
         self.assertIsInstance(str(self.alb), str)

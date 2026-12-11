@@ -67,14 +67,22 @@ class RainwaveChannel(dict):
         if not self._stale():
             return
         d = self.client.call("info", {"sid": self.id}, method="GET")
-        with self._sched_lock:
-            self._sched_current = d["sched_current"]
-            self._sched_next = d["sched_next"]
-            self._sched_history = d["sched_history"]
-        with self._requests_lock:
-            self._raw_requests = d["request_line"]
-            self._raw_user_requests = d["requests"]
+        self._update_timeline(d)
         post_sync.send(self)
+
+    def _update_timeline(self, response: dict) -> None:
+        current = response["sched_current"]
+        upcoming = response["sched_next"]
+        history = response["sched_history"]
+        requests = response["request_line"]
+        user_requests = response["requests"]
+        with self._sched_lock:
+            self._sched_current = current
+            self._sched_next = upcoming
+            self._sched_history = history
+        with self._requests_lock:
+            self._raw_requests = requests
+            self._raw_user_requests = user_requests
 
     def _do_sync_thread(self, stop: threading.Event) -> None:
         while not stop.is_set():
@@ -101,13 +109,7 @@ class RainwaveChannel(dict):
                     log.error(f"Missing {key} data in API response")
             if missing_data:
                 continue
-            with self._sched_lock:
-                self._sched_current = d["sched_current"]
-                self._sched_next = d["sched_next"]
-                self._sched_history = d["sched_history"]
-            with self._requests_lock:
-                self._raw_requests = d["request_line"]
-                self._raw_user_requests = d["requests"]
+            self._update_timeline(d)
             post_sync.send(self, channel=self)
 
     def _get_listener_raw_info(self, listener_id: int) -> dict:
@@ -282,11 +284,14 @@ class RainwaveChannel(dict):
         :type song_id: int
         """
 
-        args = {"sid": self.id, "id": song_id}
-        d = self.client.call("song", args)
-        if "albums" in d["song"]:
-            alb = self.get_album_by_id(d["song"]["albums"][0]["id"])
-            return RainwaveSong(alb, d["song"])
+        song = self._get_song_data(song_id)
+        album = self.get_album_by_id(song["albums"][0]["id"])
+        return RainwaveSong(album, song)
+
+    def _get_song_data(self, song_id: int) -> dict:
+        song = self.client.call("song", {"sid": self.id, "id": song_id})["song"]
+        if song.get("albums"):
+            return song
         err = f"Channel does not contain song with id: {song_id}"
         raise IndexError(err)
 

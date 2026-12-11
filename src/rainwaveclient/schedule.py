@@ -87,11 +87,12 @@ class RainwaveElection(RainwaveSchedule):
     def candidates(self) -> list["RainwaveCandidate"]:
         """A list of :class:`RainwaveCandidate` objects in the election."""
         if "candidate_objects" not in self:
-            self["candidate_objects"] = []
+            candidates = []
             for raw_song in self["songs"]:
                 alb = self.channel.get_album_by_id(raw_song["albums"][0]["id"])
                 tmp_song = RainwaveCandidate(alb, self, raw_song)
-                self["candidate_objects"].append(tmp_song)
+                candidates.append(tmp_song)
+            self["candidate_objects"] = candidates
         return self["candidate_objects"]
 
     @property

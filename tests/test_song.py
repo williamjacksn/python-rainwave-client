@@ -16,6 +16,19 @@ class TestRainwaveSong(RainwaveTestCase):
     def test_artists(self) -> None:
         self.assertEqual(len(self.song.artists), 1)
 
+    def test_artists_retry_after_lookup_fails(self) -> None:
+        del self.song["artists"]
+        self.api.register("artist", {"artist": {"text": "Unavailable"}}, sid=5, id=289)
+        with self.assertRaises(IndexError):
+            _ = self.song.artists
+        self.api.register(
+            "artist",
+            {"artist": {"id": 289, "name": "Big Giant Circles"}},
+            sid=5,
+            id=289,
+        )
+        self.assertEqual(self.song.artist_string, "Big Giant Circles")
+
     def test_available(self) -> None:
         self.assertIsInstance(self.song.available, bool)
 
@@ -24,6 +37,15 @@ class TestRainwaveSong(RainwaveTestCase):
 
     def test_categories(self) -> None:
         self.assertTrue(len(self.song.categories) > 0)
+
+    def test_categories_retry_after_incomplete_group(self) -> None:
+        self.song["groups"].append({"id": 2})
+        with self.assertRaises(KeyError):
+            _ = self.song.categories
+        self.song["groups"][1]["name"] = "Remix"
+        self.assertEqual(
+            [category.name for category in self.song.categories], ["Game", "Remix"]
+        )
 
     def test_channel_id(self) -> None:
         self.assertEqual(self.song.channel_id, 5)
@@ -131,10 +153,25 @@ class TestRainwaveSong(RainwaveTestCase):
         self.assertEqual(self.song.rating_user, self.song.rating)
 
     def test_repr(self) -> None:
+        self.urlopen.reset_mock()
+        self.assertEqual(
+            repr(self.song), "<RainwaveSong [All // Puzzlejuice // Sipping Juice]>"
+        )
+        self.urlopen.assert_not_called()
+
+        self.assertEqual(self.song.artist_string, "Big Giant Circles")
+        self.urlopen.reset_mock()
         _repr = (
             "<RainwaveSong [All // Puzzlejuice // Sipping Juice // Big Giant Circles]>"
         )
         self.assertEqual(repr(self.song), _repr)
+        self.urlopen.assert_not_called()
+
+    def test_repr_uses_artist_names_from_payload(self) -> None:
+        self.song["artists"][0]["name"] = "Big Giant Circles"
+        self.urlopen.reset_mock()
+        self.assertIn(" // Big Giant Circles]>", repr(self.song))
+        self.urlopen.assert_not_called()
 
     def test_request_count(self) -> None:
         self.assertTrue(self.song.request_count > 0)
@@ -168,7 +205,9 @@ class TestRainwaveCandidate(RainwaveTestCase):
         self.cand = event.candidates[0]
 
     def test_repr(self) -> None:
+        self.urlopen.reset_mock()
         self.assertTrue(repr(self.cand).startswith("<RainwaveCandidate "))
+        self.urlopen.assert_not_called()
 
     def test_entry_id(self) -> None:
         self.assertTrue(self.cand.entry_id > 0)

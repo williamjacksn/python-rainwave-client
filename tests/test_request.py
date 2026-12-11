@@ -8,7 +8,9 @@ class TestRainwaveRequest(RainwaveTestCase):
         self.rq = self.rw.channels[4].requests[0]
 
     def test_repr(self) -> None:
+        self.urlopen.reset_mock()
         self.assertTrue(repr(self.rq).startswith("<RainwaveRequest "))
+        self.urlopen.assert_not_called()
 
     def test_requester(self) -> None:
         self.assertIsInstance(self.rq.requester.name, str)
@@ -21,7 +23,9 @@ class TestRainwaveUserRequest(RainwaveTestCase):
 
     def test_repr(self) -> None:
         urq = self.chan.user_requests
+        self.urlopen.reset_mock()
         self.assertTrue(repr(urq[0]).startswith("<RainwaveUserRequest"))
+        self.urlopen.assert_not_called()
 
     def test_urq_len(self) -> None:
         urq = self.chan.user_requests

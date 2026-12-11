@@ -48,10 +48,11 @@ class RainwaveArtist(dict):
     def songs(self) -> list["RainwaveSong"]:
         """A list of :class:`RainwaveSong` objects attributed to the artist."""
         if "song_objects" not in self:
-            self["song_objects"] = []
+            songs = []
             for albums in self["all_songs"].values():
                 for album_songs in albums.values():
                     for raw_song in album_songs:
                         song = self.channel.get_song_by_id(raw_song["id"])
-                        self["song_objects"].append(song)
+                        songs.append(song)
+            self["song_objects"] = songs
         return self["song_objects"]

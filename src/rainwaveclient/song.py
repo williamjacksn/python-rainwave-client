@@ -25,7 +25,12 @@ class RainwaveSong(dict):
         return self["length"]
 
     def __repr__(self) -> str:
-        return f"<RainwaveSong [{self}]>"
+        description = f"{self.album} // {self.get('title', self.get('id'))}"
+        artists = self.get("artist_objects", self.get("artists"))
+        if artists and all(artist.get("name") for artist in artists):
+            names = ", ".join(artist["name"] for artist in artists)
+            description += f" // {names}"
+        return f"<{type(self).__name__} [{description}]>"
 
     def __str__(self) -> str:
         return f"{self.album} // {self.title} // {self.artist_string}"
@@ -44,15 +49,15 @@ class RainwaveSong(dict):
     def artists(self) -> list["RainwaveArtist"]:
         """A list of :class:`RainwaveArtist` objects the song is attributed to."""
         if "artist_objects" not in self:
-            self["artist_objects"] = []
-            if "artists" not in self:
-                song_obj = self.album.channel.get_song_by_id(self.id)
-                self["artists"] = song_obj["artists"]
-            for raw_artist in self["artists"]:
-                artist_id = raw_artist["id"]
-                channel = self.album.channel
-                new_artist = channel.get_artist_by_id(artist_id)
-                self["artist_objects"].append(new_artist)
+            channel = self.album.channel
+            raw_artists = (
+                self["artists"]
+                if "artists" in self
+                else channel._get_song_data(self.id)["artists"]
+            )
+            artists = [channel.get_artist_by_id(artist["id"]) for artist in raw_artists]
+            self["artists"] = raw_artists
+            self["artist_objects"] = artists
         return self["artist_objects"]
 
     @property
@@ -66,13 +71,10 @@ class RainwaveSong(dict):
         """A list of :class:`RainwaveCategory` objects representing the
         categories the song belongs to."""
         if "category_objects" not in self:
-            self["category_objects"] = []
-            for raw_cat in self["groups"]:
-                chan = self.album.channel
-                cat_id = raw_cat["id"]
-                name = raw_cat["name"]
-                cat = RainwaveCategory(chan, cat_id, name)
-                self["category_objects"].append(cat)
+            self["category_objects"] = [
+                RainwaveCategory(self.album.channel, group["id"], group["name"])
+                for group in self["groups"]
+            ]
         return self["category_objects"]
 
     @property
@@ -236,9 +238,6 @@ class RainwaveCandidate(RainwaveSong):
     ) -> None:
         super().__init__(album, raw_info)
         self.election = election
-
-    def __repr__(self) -> str:
-        return f"<RainwaveCandidate [{self}]>"
 
     @property
     def entry_id(self) -> int:

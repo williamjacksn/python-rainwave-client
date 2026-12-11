@@ -3,9 +3,10 @@ import typing
 
 from .category import RainwaveCategory
 from .exceptions import RainwaveException
+from .song import RainwaveSong
 
 if typing.TYPE_CHECKING:
-    from . import RainwaveChannel, RainwaveSong
+    from . import RainwaveChannel
 
 
 class RainwaveAlbum(dict):
@@ -50,14 +51,12 @@ class RainwaveAlbum(dict):
         """A list of :class:`RainwaveCategory` objects representing the
         categories the songs on the album belong to."""
         if "category_objects" not in self:
-            self["category_objects"] = []
             if "genres" not in self:
                 self._update()
-            for raw_cat in self["genres"]:
-                category_id = raw_cat["id"]
-                name = raw_cat["name"]
-                cat = RainwaveCategory(self.channel, category_id, name)
-                self["category_objects"].append(cat)
+            self["category_objects"] = [
+                RainwaveCategory(self.channel, genre["id"], genre["name"])
+                for genre in self["genres"]
+            ]
         return self["category_objects"]
 
     @property
@@ -192,15 +191,15 @@ class RainwaveAlbum(dict):
         return self["request_rank"]
 
     @property
-    def songs(self) -> list["RainwaveSong"]:
+    def songs(self) -> list[RainwaveSong]:
         """A list of :class:`RainwaveSong` objects on the album."""
         if "song_objects" not in self:
-            self["song_objects"] = []
             if "songs" not in self:
                 self._update()
-            for raw_song in self["songs"]:
-                new_song = self.channel.get_song_by_id(raw_song["id"])
-                self["song_objects"].append(new_song)
+            self["song_objects"] = [
+                RainwaveSong(self, self.channel._get_song_data(song["id"]))
+                for song in self["songs"]
+            ]
         return self["song_objects"]
 
     @property
@@ -216,7 +215,7 @@ class RainwaveAlbum(dict):
             self._update()
         return self["vote_count"]
 
-    def get_song_by_id(self, song_id: int) -> "RainwaveSong":
+    def get_song_by_id(self, song_id: int) -> RainwaveSong:
         """Return a :class:`RainwaveSong` for the given song ID. Raises an
         :exc:`IndexError` if there is no song with the given ID on the
         album.

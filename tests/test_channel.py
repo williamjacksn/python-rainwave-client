@@ -127,6 +127,16 @@ class TestRainwaveChannel(RainwaveTestCase):
     def test_requests(self) -> None:
         self.assertTrue(len(self.chan.requests) > 0)
 
+    def test_requests_retry_after_incomplete_timeline(self) -> None:
+        timeline = self.rw.call("info", {"sid": 5}, method="GET")
+        incomplete = timeline.copy()
+        del incomplete["requests"]
+        self.api.register("info", incomplete, method="GET", sid=5)
+        with self.assertRaises(KeyError):
+            _ = self.chan.user_requests
+        self.api.register("info", timeline, method="GET", sid=5)
+        self.assertEqual([song.id for song in self.chan.user_requests], [68, 8151])
+
     def test_schedule_current(self) -> None:
         title = self.chan.schedule_current.songs[0].title
         self.assertIsInstance(title, str)
