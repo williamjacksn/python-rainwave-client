@@ -4,7 +4,7 @@ from unittest.mock import patch
 from urllib.error import URLError
 from urllib.request import Request
 
-from src.rainwaveclient.channel import post_sync, pre_sync
+from rainwaveclient.channel import post_sync, pre_sync
 from tests.support import RainwaveTestCase
 
 

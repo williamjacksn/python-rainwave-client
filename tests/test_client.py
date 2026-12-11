@@ -3,7 +3,7 @@ from io import BytesIO
 from urllib.error import HTTPError
 from urllib.parse import parse_qsl
 
-from src.rainwaveclient import RainwaveClient, RainwaveException
+from rainwaveclient import RainwaveClient, RainwaveException
 from tests.support import RainwaveTestCase
 
 

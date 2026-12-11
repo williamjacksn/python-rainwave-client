@@ -1,8 +1,8 @@
 import threading
 from unittest.mock import patch
 
-from src import rainwaveclient
-from src.rainwaveclient.channel import post_sync
+import rainwaveclient
+from rainwaveclient.channel import post_sync
 from tests.support import RainwaveTestCase
 
 

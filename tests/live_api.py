@@ -3,7 +3,7 @@
 import os
 import unittest
 
-from src import rainwaveclient
+import rainwaveclient
 
 
 class TestLiveAPI(unittest.TestCase):

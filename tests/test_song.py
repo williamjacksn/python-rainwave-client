@@ -1,4 +1,4 @@
-from src import rainwaveclient
+import rainwaveclient
 from tests.support import RainwaveTestCase
 
 

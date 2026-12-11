@@ -1,6 +1,6 @@
 import datetime as dt
 
-from src.rainwaveclient import RainwaveElection
+from rainwaveclient import RainwaveElection
 from tests.support import RainwaveTestCase
 
 
