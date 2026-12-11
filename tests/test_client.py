@@ -1,18 +1,26 @@
 from email.message import Message
 from io import BytesIO
 from urllib.error import HTTPError
+from urllib.parse import parse_qsl
 
+from src.rainwaveclient import RainwaveClient
 from tests.support import RainwaveTestCase
 
 
 class TestRainwaveClient(RainwaveTestCase):
     def test_str(self) -> None:
-        _str = f"RainwaveClient(user_id={self.user_id}, key={self.key!r})"
-        self.assertEqual(str(self.rw), _str)
+        self.assertEqual(str(self.rw), repr(self.rw))
 
     def test_repr(self) -> None:
-        _repr = f"RainwaveClient(user_id={self.user_id}, key={self.key!r})"
-        self.assertEqual(repr(self.rw), _repr)
+        self.assertEqual(
+            repr(self.rw), f"RainwaveClient(user_id={self.user_id}, key='<redacted>')"
+        )
+
+    def test_default_credentials(self) -> None:
+        client = RainwaveClient()
+        self.assertIsNone(client.user_id)
+        self.assertIsNone(client.key)
+        self.assertEqual(repr(client), "RainwaveClient(user_id=None, key=None)")
 
     def test_base_url(self) -> None:
         self.assertEqual(self.rw.base_url, "https://rainwave.cc/api4/")
@@ -24,16 +32,58 @@ class TestRainwaveClient(RainwaveTestCase):
         self.assertEqual(self.rw.user_id, self.user_id)
 
     def test_user_id_set(self) -> None:
-        self.rw.user_id = self.user_id
+        self.rw.user_id = 27
+        self.assertEqual(self.rw.user_id, 27)
+        self.rw.user_id = None
+        self.assertIsNone(self.rw.user_id)
 
     def test_key(self) -> None:
         self.assertEqual(self.rw.key, self.key)
 
     def test_key_set(self) -> None:
-        self.rw.key = self.key
+        self.rw.key = "another-test-key"
+        self.assertEqual(self.rw.key, "another-test-key")
+        self.rw.key = None
+        self.assertIsNone(self.rw.key)
 
     def test_channel_count(self) -> None:
         self.assertEqual(len(self.rw.channels), 6)
+
+    def test_call_with_optional_credentials(self) -> None:
+        for client, expected in (
+            (RainwaveClient(), {}),
+            (RainwaveClient(user_id=7), {"user_id": "7"}),
+            (RainwaveClient(key=self.key), {"key": self.key}),
+        ):
+            with self.subTest(credential_fields=tuple(expected)):
+                self.urlopen.side_effect = [BytesIO(b"{}")]
+                client.call("stations")
+                request = self.urlopen.call_args.args[0]
+                self.assertEqual(
+                    dict(parse_qsl(request.data.decode(), keep_blank_values=True)),
+                    expected,
+                )
+
+    def test_call_reuses_arguments_across_clients(self) -> None:
+        args = {"sid": 5}
+        self.api.register("info", {"account": 1}, sid=5)
+        other = RainwaveClient(7, "second-test-key")
+        self.api.register(
+            "info", {"account": 2}, sid=5, user_id=7, key="second-test-key"
+        )
+
+        self.assertEqual(self.rw.call("info", args), {"account": 1})
+        self.assertEqual(other.call("info", args), {"account": 2})
+        self.assertEqual(args, {"sid": 5})
+
+    def test_call_preserves_explicit_credentials(self) -> None:
+        self.api.register("info", {}, sid=5, user_id=0)
+        self.api.register("info", {}, sid=5, key="")
+        for override in ({"user_id": 0}, {"key": ""}):
+            with self.subTest(override=override):
+                args = {"sid": 5, **override}
+                self.rw.call("info", args)
+                self.assertEqual(args, {"sid": 5, **override})
 
     def test_call_closes_response(self) -> None:
         response = BytesIO(b'{"stations": []}')

@@ -16,9 +16,9 @@ class RainwaveClient:
     Rainwave API (see https://rainwave.cc/api4/ for details about the API).
 
     :param user_id: the User ID to use when communicating with the API.
-    :type user_id: int
+    :type user_id: int or None
     :param key: the API key to use when communicating with the API.
-    :type key: str
+    :type key: str or None
     """
 
     #: The URL upon which all API calls are based.
@@ -28,16 +28,15 @@ class RainwaveClient:
     art_fmt = "https://rainwave.cc{0}_320.jpg"
 
     def __init__(self, user_id: int | None = None, key: str | None = None) -> None:
-        if user_id is not None:
-            self._user_id = int(user_id)
-        if key is not None:
-            self._key = key
+        self._user_id = int(user_id) if user_id is not None else None
+        self._key = key
         self._raw_channels = None
         self._channels = None
         self.user_agent = uuid.uuid4().hex
 
     def __repr__(self) -> str:
-        return f"RainwaveClient(user_id={self.user_id!r}, key={self.key!r})"
+        display_key = "<redacted>" if self.key is not None else None
+        return f"RainwaveClient(user_id={self.user_id!r}, key={display_key!r})"
 
     def call(
         self,
@@ -53,7 +52,9 @@ class RainwaveClient:
 
         :param path: the URL path of the API method to call.
         :type path: str
-        :param args: (optional) any arguments required by the API method.
+        :param args: Arguments for this request. The client copies them before
+            adding credentials. Explicit ``user_id`` and ``key`` values take
+            precedence over the client defaults.
         :type args: dict
         :param method: (optional) the HTTP method to use for the API call,
             default `POST`
@@ -74,14 +75,13 @@ class RainwaveClient:
         path = path.lstrip("/")
         url = f"{self.base_url}{path}"
 
-        if args is None:
-            args = {}
-        if "user_id" not in args and self.user_id:
-            args["user_id"] = self.user_id
-        if "key" not in args and self.key:
-            args["key"] = self.key
+        params = args.copy() if args is not None else {}
+        if self.user_id:
+            params.setdefault("user_id", self.user_id)
+        if self.key:
+            params.setdefault("key", self.key)
 
-        data = urlencode(args).encode()
+        data = urlencode(params).encode()
         headers = {"user-agent": self.user_agent}
         req = Request(url=url, data=data, headers=headers, method=method)  # noqa: S310
         try:
@@ -119,21 +119,21 @@ class RainwaveClient:
         return self._channels
 
     @property
-    def key(self) -> str:
+    def key(self) -> str | None:
         """The API key to use when communicating with the API. Find your API
         key at https://rainwave.cc/keys/."""
         return self._key
 
     @key.setter
-    def key(self, value: str) -> None:
+    def key(self, value: str | None) -> None:
         self._key = value
 
     @property
-    def user_id(self) -> int:
+    def user_id(self) -> int | None:
         """The User ID to use when communicating with the API. Find your User ID
         at https://rainwave.cc/keys/."""
         return self._user_id
 
     @user_id.setter
-    def user_id(self, value: int) -> None:
+    def user_id(self, value: int | None) -> None:
         self._user_id = value

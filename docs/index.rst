@@ -1,8 +1,3 @@
-.. python-rainwave-client documentation master file, created by
-   sphinx-quickstart on Thu Jun 20 15:42:32 2013.
-   You can adapt this file completely to your liking, but it should at least
-   contain the root `toctree` directive.
-
 Python Rainwave Client
 ======================
 
@@ -27,14 +22,22 @@ object::
 
     >>> from rainwaveclient import RainwaveClient
     >>> rw = RainwaveClient()
-
-Obtain your Rainwave User ID and API key from https://rainwave.cc/keys/ and set
-them in the :class:`RainwaveClient` object::
-
-    >>> rw.user_id = 5049
-    >>> rw.key = 'abcde12345'
     >>> rw
-    RainwaveClient(user_id=5049, key='abcde12345')
+    RainwaveClient(user_id=None, key=None)
+
+Both credentials default to ``None``. For authenticated requests, obtain your
+user ID and API key from https://rainwave.cc/keys/. You can pass them to the
+constructor or set them later. This example reads the key from the environment::
+
+    >>> import os
+    >>> rw.user_id = 5049
+    >>> rw.key = os.environ['RW_KEY']
+    >>> rw
+    RainwaveClient(user_id=5049, key='<redacted>')
+
+With :meth:`RainwaveClient.call`, you can override either credential for one
+request. The method copies the supplied arguments, so the same dictionary can
+be reused with another client.
 
 From the :class:`RainwaveClient` object you can get a list of channels
 operating on the network::
