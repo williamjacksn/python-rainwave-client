@@ -80,7 +80,8 @@ class RainwaveClient:
             response = urlopen(req)  # noqa: S310
         except HTTPError as e:
             response = e
-        body = response.read().decode(encoding="utf-8")
+        with response:
+            body = response.read().decode(encoding="utf-8")
         api_response = json.loads(body)
         log.debug(api_response)
         return api_response
