@@ -1,16 +1,12 @@
 import datetime as dt
-import secrets
-import unittest
 
 from tests.support import RainwaveTestCase
 
 
 class TestRainwaveAlbum(RainwaveTestCase):
-    @classmethod
-    def setUpClass(cls) -> None:
-        super().setUpClass()
-        album_index = secrets.randbelow(100)
-        cls.alb = cls.rw.channels[4].albums[album_index]
+    def setUp(self) -> None:
+        super().setUp()
+        self.alb = self.rw.channels[4].albums[0]
 
     def test_added_on(self) -> None:
         self.assertIsInstance(self.alb.added_on, dt.datetime)
@@ -38,14 +34,26 @@ class TestRainwaveAlbum(RainwaveTestCase):
         self.assertTrue(self.alb.fave_count > 0)
 
     def test_fave_set(self) -> None:
+        for value in ("true", "false"):
+            self.api.register(
+                "fave_album",
+                {"fave_album_result": {"success": True}},
+                sid=5,
+                album_id=12,
+                fave=value,
+            )
+        self.urlopen.reset_mock()
         self.alb.fave = True
         self.assertTrue(self.alb.fave)
         self.alb.fave = False
         self.assertFalse(self.alb.fave)
+        self.assertEqual(self.urlopen.call_count, 2)
 
     def test_fave_set_same(self) -> None:
+        self.urlopen.reset_mock()
         self.alb.fave = False
         self.assertFalse(self.alb.fave)
+        self.urlopen.assert_not_called()
 
     def test_get_song_by_id(self) -> None:
         self.assertRaises(IndexError, self.alb.get_song_by_id, 100)
@@ -61,9 +69,8 @@ class TestRainwaveAlbum(RainwaveTestCase):
     def test_played_last(self) -> None:
         self.assertIsInstance(self.alb.played_last, dt.datetime)
 
-    @unittest.skip("Still not sure why this is not working.")
     def test_rating(self) -> None:
-        self.assertTrue(self.alb.rating > 0)
+        self.assertEqual(self.alb.rating, 3.5)
 
     def test_rating_avg(self) -> None:
         self.assertTrue(self.alb.rating_avg > 0)

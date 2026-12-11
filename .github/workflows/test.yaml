@@ -29,9 +29,7 @@ jobs:
       - name: Install uv
         run: sh ci/install-uv.sh
       
-      - name: Run tests
+      - name: Run offline tests
         run: sh ci/test.sh
         env:
           PYTHON_VERSION: ${{ matrix.python_version }}
-          RW_KEY: ${{ secrets.rw_key }}
-          RW_USER_ID: ${{ vars.rw_user_id }}

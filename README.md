@@ -15,3 +15,15 @@ This library requires no dependencies outside the Python standard library.
 Install with `pip`:
 
     pip install python-rainwave-client
+
+## Tests
+
+Run the offline suite from the project root. It uses local Rainwave API fixtures
+and requires no credentials.
+
+    uv run -m unittest discover -s tests
+
+To run the read-only live checks, set `RW_USER_ID` and `RW_KEY` for your
+Rainwave account and explicitly select the live module.
+
+    uv run -m unittest tests.live_api

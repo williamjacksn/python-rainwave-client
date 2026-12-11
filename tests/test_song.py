@@ -1,14 +1,11 @@
-import datetime as dt
-
 from src import rainwaveclient
 from tests.support import RainwaveTestCase
 
 
 class TestRainwaveSong(RainwaveTestCase):
-    @classmethod
-    def setUpClass(cls) -> None:
-        super().setUpClass()
-        cls.song = cls.rw.channels[4].get_song_by_id(68)
+    def setUp(self) -> None:
+        super().setUp()
+        self.song = self.rw.channels[4].get_song_by_id(68)
 
     def test_album(self) -> None:
         self.assertEqual(self.song.album.name, "Puzzlejuice")
@@ -38,13 +35,24 @@ class TestRainwaveSong(RainwaveTestCase):
         self.assertFalse(self.song.fave)
 
     def test_fave_set(self) -> None:
+        for value in ("true", "false"):
+            self.api.register(
+                "fave_song",
+                {"fave_song_result": {"success": True}},
+                song_id=68,
+                fave=value,
+            )
+        self.urlopen.reset_mock()
         self.song.fave = True
         self.assertTrue(self.song.fave)
         self.song.fave = False
         self.assertFalse(self.song.fave)
+        self.assertEqual(self.urlopen.call_count, 2)
 
     def test_fave_set_same(self) -> None:
+        self.urlopen.reset_mock()
         self.song.fave = False
+        self.urlopen.assert_not_called()
 
     def test_id(self) -> None:
         self.assertEqual(self.song.id, 68)
@@ -68,23 +76,41 @@ class TestRainwaveSong(RainwaveTestCase):
         self.assertTrue(self.song.rating > 0)
 
     def test_rating_set(self) -> None:
+        self.api.register(
+            "rate", {"rate_result": {"success": True}}, sid=5, song_id=68, rating=5
+        )
+        self.urlopen.reset_mock()
         self.song.rating = 5
         self.assertEqual(self.song.rating, 5)
-        self.song.rating = 3
+        self.urlopen.assert_called_once()
 
     def test_rating_set_invalid(self) -> None:
+        self.api.register(
+            "rate",
+            {"rate_result": {"success": False, "text": "Invalid rating"}},
+            sid=5,
+            song_id=68,
+            rating=6,
+        )
+
         def bad_rate() -> None:
             self.song.rating = 6
 
         self.assertRaises(rainwaveclient.RainwaveException, bad_rate)
 
     def test_rating_set_same(self) -> None:
+        self.urlopen.reset_mock()
         self.song.rating = 3
+        self.urlopen.assert_not_called()
 
     def test_rating_delete(self) -> None:
+        self.api.register(
+            "clear_rating", {"rate_result": {"success": True}}, sid=5, song_id=68
+        )
+        self.urlopen.reset_mock()
         del self.song.rating
-        self.assertTrue(self.song.rating is None)
-        self.song.rating = 3
+        self.assertIsNone(self.song.rating)
+        self.urlopen.assert_called_once()
 
     def test_rating_allowed(self) -> None:
         self.assertIsInstance(self.song.rating_allowed, bool)
@@ -134,15 +160,9 @@ class TestRainwaveSong(RainwaveTestCase):
 
 
 class TestRainwaveCandidate(RainwaveTestCase):
-    @classmethod
-    def setUpClass(cls) -> None:
-        super().setUpClass()
-        cls.sched_next = cls.rw.channels[4].schedule_next[0]
-
     def setUp(self) -> None:
-        if self.sched_next.type == "OneUp":
-            self.skipTest("Next event is not an election")
-        self.cand = self.sched_next.candidates[0]
+        super().setUp()
+        self.cand = self.rw.channels[4].schedule_next[0].candidates[0]
 
     def test_repr(self) -> None:
         self.assertTrue(repr(self.cand).startswith("<RainwaveCandidate "))
@@ -161,16 +181,19 @@ class TestRainwaveCandidate(RainwaveTestCase):
             self.assertTrue(self.cand.requested_by is None)
 
     def test_vote(self) -> None:
-        current = self.rw.channels[4].schedule_current
-        self.cand: rainwaveclient.RainwaveCandidate = (
-            self.rw.channels[4].schedule_next[0].candidates[0]
+        self.api.register(
+            "vote", {"vote_result": {"success": True}}, sid=5, entry_id=91
         )
-        now = dt.datetime.now(dt.timezone.utc)
-        time_left: dt.timedelta = current.end - now
-        if int(time_left.total_seconds()) < 10:
-            self.skipTest(f"{int(time_left.total_seconds())} left, skipping vote test")
-        try:
+        self.urlopen.reset_mock()
+        self.cand.vote()
+        self.urlopen.assert_called_once()
+
+    def test_vote_when_not_tuned_in(self) -> None:
+        self.api.register(
+            "vote",
+            {"vote_result": {"success": False, "text": "You must be tuned in."}},
+            sid=5,
+            entry_id=91,
+        )
+        with self.assertRaisesRegex(rainwaveclient.RainwaveException, "tuned in"):
             self.cand.vote()
-        except rainwaveclient.RainwaveException as e:
-            if "You must be tuned in." in str(e):
-                self.skipTest("Test user is not tuned in")

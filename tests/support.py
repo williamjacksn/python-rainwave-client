@@ -1,12 +1,19 @@
-import os
 import unittest
+from unittest.mock import patch
 
 from src import rainwaveclient
+from tests.api_fixtures import FixtureAPI, register_read_responses
 
 
 class RainwaveTestCase(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls) -> None:
-        cls.user_id = int(os.environ["RW_USER_ID"])
-        cls.key = os.environ["RW_KEY"]
-        cls.rw = rainwaveclient.RainwaveClient(cls.user_id, cls.key)
+    def setUp(self) -> None:
+        self.api = FixtureAPI()
+        register_read_responses(self.api)
+        opener = patch(
+            "src.rainwaveclient.client.urlopen", side_effect=self.api.urlopen
+        )
+        self.urlopen = opener.start()
+        self.addCleanup(opener.stop)
+        self.user_id = self.api.user_id
+        self.key = self.api.key
+        self.rw = rainwaveclient.RainwaveClient(self.user_id, self.key)

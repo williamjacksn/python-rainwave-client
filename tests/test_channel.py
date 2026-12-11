@@ -1,12 +1,15 @@
+import threading
+from unittest.mock import patch
+
 from src import rainwaveclient
+from src.rainwaveclient.channel import post_sync
 from tests.support import RainwaveTestCase
 
 
 class TestRainwaveChannel(RainwaveTestCase):
-    @classmethod
-    def setUpClass(cls) -> None:
-        super().setUpClass()
-        cls.chan = cls.rw.channels[4]
+    def setUp(self) -> None:
+        super().setUp()
+        self.chan = self.rw.channels[4]
 
     def test_repr(self) -> None:
         self.assertEqual(repr(self.chan), "<RainwaveChannel [All]>")
@@ -28,6 +31,12 @@ class TestRainwaveChannel(RainwaveTestCase):
         self.assertEqual(self.chan.client, self.rw)
 
     def test_delete_request(self) -> None:
+        self.api.register(
+            "delete_request",
+            {"delete_request_result": {"success": False, "text": "Unknown request"}},
+            sid=5,
+            song_id=1,
+        )
         self.assertRaises(rainwaveclient.RainwaveException, self.chan.delete_request, 1)
 
     def test_description(self) -> None:
@@ -55,7 +64,7 @@ class TestRainwaveChannel(RainwaveTestCase):
     def test_get_listener_by_id(self) -> None:
         self.assertRaises(IndexError, self.chan.get_listener_by_id, 9999999)
         listener = self.chan.get_listener_by_id(2)
-        self.assertEqual(listener.name, "rmcauley")
+        self.assertEqual(listener.id, 2)
 
     def test_get_listener_by_name(self) -> None:
         first_listener = self.chan.listeners[0]
@@ -82,11 +91,23 @@ class TestRainwaveChannel(RainwaveTestCase):
         self.assertTrue(self.chan.ogg_stream.startswith(stream))
 
     def test_reorder_requests(self) -> None:
+        self.api.register(
+            "order_requests",
+            {"order_requests_result": {"success": False, "text": "Empty order"}},
+            sid=5,
+            order="[]",
+        )
         self.assertRaises(
             rainwaveclient.RainwaveException, self.chan.reorder_requests, []
         )
 
     def test_request_song(self) -> None:
+        self.api.register(
+            "request",
+            {"request_result": {"success": False, "text": "Unknown song"}},
+            sid=5,
+            song_id=999999,
+        )
         self.assertRaises(
             rainwaveclient.RainwaveException, self.chan.request_song, 999999
         )
@@ -111,5 +132,13 @@ class TestRainwaveChannel(RainwaveTestCase):
         self.assertTrue(self.chan.mp3_stream.startswith(stream))
 
     def test_sync(self) -> None:
-        self.chan.start_sync()
-        self.chan.stop_sync()
+        synced = threading.Event()
+        with patch.object(post_sync, "send", side_effect=lambda *a, **kw: synced.set()):
+            self.chan.start_sync()
+            worker = self.chan._sync_thread
+            try:
+                self.assertTrue(synced.wait(timeout=2), "No sync response received")
+            finally:
+                self.chan.stop_sync()
+                worker.join(timeout=2)
+            self.assertFalse(worker.is_alive())
